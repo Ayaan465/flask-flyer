@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Sci Clutch Flask Flyer</title>
+<meta name="description" content="Play Sci Clutch Flask Flyer, a free one-button browser game. Fly a smiling flask between giant test tubes, catch drops and beat your best score.">
+<meta name="claude:search" content="Sci Clutch Flask Flyer is a one-button arcade game like Flappy Bird, set in a sunset-coloured science lab. The player taps or presses Space to keep a smiling flask in the air, steers between glass tubes and catches drops. Five drops fill the flask and give it a shield that survives one crash. It has sound, pause and a saved best score.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--plum:#43173f;--cream:#fff4dc;--lime:#c9f24b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#ff9468;color:var(--plum);font:700 17px/1.45 Nunito,system-ui,sans-serif;overflow:hidden}
+main{position:relative;height:100%;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+h1,h2,output{font-family:"Lilita One",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+output{position:absolute;top:14px;left:20px;font-size:52px;color:var(--cream);text-shadow:0 4px 0 var(--plum);pointer-events:none}
+nav{position:absolute;top:16px;right:16px;display:flex;gap:8px}
+button{font:inherit;min-height:44px;padding:0 16px;border:3px solid var(--plum);border-radius:14px;background:var(--cream);color:var(--plum);cursor:pointer}
+button:focus-visible{outline:4px solid #fff;outline-offset:2px}
+section{position:absolute;inset:0;display:grid;place-items:center;padding:76px 16px 16px;pointer-events:none}
+section[hidden]{display:none}
+section>div{pointer-events:auto;width:min(390px,100%);padding:24px;text-align:center;background:var(--cream);border:4px solid var(--plum);border-radius:28px;box-shadow:0 9px 0 var(--plum)}
+h1,h2{font-size:clamp(34px,8vw,48px)}
+p{margin:10px 0 18px}
+#go{min-height:56px;padding:0 32px;font:400 24px "Lilita One",Impact,sans-serif;background:var(--lime);box-shadow:0 5px 0 var(--plum)}
+#go:active{transform:translateY(4px);box-shadow:0 1px 0 var(--plum)}
+#best{margin:16px 0 0}
+</style></head><body>
+<main>
+<canvas id="c" aria-label="Game area: a flask flying between glass tubes"></canvas>
+<output id="score" aria-label="Score">0</output>
+<nav><button id="pause">Pause</button><button id="sound" aria-pressed="true">Sound on</button></nav>
+<section id="panel"><div role="status">
+<h1 id="head">Sci Clutch Flask Flyer</h1>
+<p id="msg">Tap, click or press Space to flap. Slip between the tubes and catch drops: five fill your flask and shield you from one crash.</p>
+<button id="go">Play</button>
+<p id="best"></p>
+</div></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),c=$('c'),g=c.getContext('2d'),H=600,FLOOR=536,TW=74,TAU=Math.PI*2;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HUES=['#19b5a5','#ff4f79','#7b4bd6','#ffd23f'];
+let W=900,S,bits=[],best=0,sound=true,ac;
+try{best=+localStorage.getItem('flask-best')||0;sound=localStorage.getItem('flask-sound')!=='off'}catch{}
+const fresh=()=>({mode:'ready',score:0,drops:0,shield:false,safe:0,y:270,v:0,x:0,t:0,tubes:[],mid:270,shake:0});
+S=fresh();
+
+const fx=()=>Math.min(W*.28,250);
+const speed=()=>Math.min(185+S.score*2,300);
+function tone(a,b,d,type='sine',vol=.12){
+  if(!sound)return;
+  try{ac??=new AudioContext();ac.resume();const o=ac.createOscillator(),v=ac.createGain(),n=ac.currentTime;
+  o.type=type;o.frequency.setValueAtTime(a,n);o.frequency.exponentialRampToValueAtTime(b,n+d);
+  v.gain.setValueAtTime(vol,n);v.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(v).connect(ac.destination);o.start();o.stop(n+d)}catch{}
+}
+function burst(x,y,col,n){if(!calm)for(let i=0;i<n;i++){const a=Math.random()*TAU,s=60+Math.random()*220;bits.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-80,r:3+Math.random()*6,l:.7,col})}}
+function addTube(x){
+  const gap=Math.max(212-S.score*1.6,158),lo=gap/2+60,hi=FLOOR-gap/2-50;
+  S.mid=Math.max(lo,Math.min(hi,S.mid+(Math.random()-.5)*300));
+  S.tubes.push({x,a:S.mid-gap/2,b:S.mid+gap/2,h:Math.floor(Math.random()*4),drop:Math.random()<.75,dy:S.mid+(Math.random()-.5)*gap*.35,passed:false});
+}
+function panel(h,m,b){$('head').textContent=h;$('msg').textContent=m;$('go').textContent=b;$('best').textContent=best?'Best score: '+best:'';$('panel').hidden=false}
+function start(){S=fresh();S.mode='play';bits=[];$('panel').hidden=true;$('go').blur();$('score').textContent=0;flap()}
+function flap(){if(S.mode==='play'){S.v=-440;tone(320,620,.12);burst(fx()-14,S.y+24,'#fff4dc',3)}}
+function pause(){
+  if(S.mode==='play'){S.mode='pause';panel('Paused','Your flask is hanging in mid-air.','Keep flying')}
+  else if(S.mode==='pause')resume();
+  $('pause').textContent=S.mode==='pause'?'Resume':'Pause';
+}
+function resume(){S.mode='play';$('panel').hidden=true;$('go').blur();$('pause').textContent='Pause';flap()}
+function points(n){S.score+=n;$('score').textContent=S.score}
+function crash(){
+  if(S.safe>0)return;
+  if(S.shield){S.shield=false;S.drops=0;S.safe=1.6;S.v=-380;S.shake=.25;tone(500,120,.35,'triangle',.2);burst(fx(),S.y,'#c9f24b',22);return}
+  S.mode='over';S.shake=.35;tone(240,50,.5,'sawtooth');burst(fx(),S.y,'#c9f24b',30);
+  const record=S.score>best;
+  if(record){best=S.score;try{localStorage.setItem('flask-best',best)}catch{}}
+  const m=S.score===1?'You scored 1 point.':`You scored ${S.score} points.`;
+  setTimeout(()=>{if(S.mode==='over'){panel(record?'New best!':'Smashed!',m,'Play again')}},500);
+}
+function step(d){
+  S.t+=d;S.shake=Math.max(0,S.shake-d);
+  for(const b of bits){b.x+=b.vx*d;b.y+=b.vy*d;b.vy+=600*d;b.l-=d}
+  bits=bits.filter(b=>b.l>0);
+  if(S.mode!=='play')return;
+  S.safe=Math.max(0,S.safe-d);
+  const dx=speed()*d,X=fx(),R=19;
+  S.x+=dx;S.v=Math.min(S.v+1350*d,620);S.y+=S.v*d;
+  if(S.y<30){S.y=30;S.v=Math.max(S.v,0)}
+  if(!S.tubes.length)addTube(Math.max(W,X+420)+60);
+  const last=S.tubes.at(-1);if(last.x<W+60)addTube(last.x+300);
+  for(const t of S.tubes){
+    t.x-=dx;
+    if(!t.passed&&t.x+TW/2<X-R){t.passed=true;points(1);tone(660,880,.09,'sine',.07)}
+    if(t.drop&&Math.hypot(t.x-X,t.dy-S.y)<40){
+      t.drop=false;points(2);tone(700,1250,.18);burst(t.x,t.dy,HUES[t.h],9);
+      if(!S.shield&&++S.drops>=5){S.shield=true;tone(420,1500,.45,'triangle',.18);burst(X,S.y,'#c9f24b',18)}
+    }
+    // Upper tube is a capsule (round tip); lower cylinder is a rectangle.
+    const cy=S.y+6,tip=t.a-TW/2;
+    const up=Math.hypot(t.x-X,Math.max(0,cy-tip))<TW/2+R;
+    const lx=Math.max(0,Math.abs(t.x-X)-TW/2),ly=Math.max(0,t.b-cy);
+    if(up||Math.hypot(lx,ly)<R){crash();if(S.mode!=='play')return}
+  }
+  S.tubes=S.tubes.filter(t=>t.x>-80);
+  if(S.y+28>FLOOR){S.y=FLOOR-28;S.v=-380;crash()}
+}
+
+// Drawing
+const rr=(x,y,w,h,r,f)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=f;g.fill()};
+const disc=(x,y,r,f)=>{g.beginPath();g.arc(x,y,r,0,TAU);g.fillStyle=f;g.fill()};
+const each=(rate,gap,fn)=>{const o=(calm?0:S.x*rate)%gap;for(let x=-o-gap;x<W+gap;x+=gap)fn(x)};
+function lab(){
+  const w=g.createLinearGradient(0,0,0,H);w.addColorStop(0,'#ff7d62');w.addColorStop(1,'#ffc27c');g.fillStyle=w;g.fillRect(-20,-20,W+40,H+40);
+  each(.12,760,x=>{ // arched window with the evening outside
+    g.save();g.beginPath();g.roundRect(x+130,60,330,330,[165,165,14,14]);g.fillStyle='#fff4dc';g.fill();
+    g.beginPath();g.roundRect(x+144,74,302,302,[151,151,6,6]);g.clip();
+    const s=g.createLinearGradient(0,74,0,376);s.addColorStop(0,'#ffcf6e');s.addColorStop(1,'#ff9d86');g.fillStyle=s;g.fillRect(x+144,74,302,302);
+    disc(x+335,225,50,'#fff2b8');
+    g.fillStyle='#e8717a';g.beginPath();g.ellipse(x+190,400,170,120,0,0,TAU);g.fill();
+    g.fillStyle='#b84b72';g.beginPath();g.ellipse(x+400,410,180,100,0,0,TAU);g.fill();
+    g.fillStyle='#fff4dc';g.fillRect(x+289,74,12,302);g.fillRect(x+144,226,302,12);g.restore();
+  });
+  each(.3,620,x=>{ // shelf of bottles
+    rr(x+330,428,250,14,5,'#c5505c');g.fillStyle='#e0705f';g.fillRect(x+340,442,230,9);
+    [[350,46,60,'#e8605f'],[408,34,82,'#d9557a'],[454,54,48,'#f07c55'],[520,38,72,'#c94d74']].forEach(([a,b,h,f])=>{rr(x+a+b*.3,428-h-14,b*.4,20,4,f);rr(x+a,428-h,b,h,9,f);rr(x+a+6,428-h*.65,b-12,h*.35,3,'#ffd9a8')});
+  });
+}
+function bench(){
+  g.fillStyle='#43173f';g.fillRect(-20,FLOOR,W+40,90);g.fillStyle='#6b2b5e';g.fillRect(-20,FLOOR,W+40,14);
+  each(1,120,x=>{rr(x+20,FLOOR+32,76,10,5,'#5a2151')});
+}
+function glass(x,y,w,h,r,col,level,seed){
+  g.save();g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle='rgba(255,250,235,.6)';g.fill();g.clip();
+  g.fillStyle=col;g.fillRect(x,level,w,H);
+  g.fillStyle='rgba(67,23,63,.2)';g.fillRect(x+w*.72,y,w*.28,h);
+  for(let i=0;i<6;i++){const p=((calm?i*.17:S.t*.22+i*.17+seed*.1)%1);disc(x+16+(i*23)%(w-30),y+h-p*(y+h-level),3+i%3*2,'rgba(255,255,255,.55)')}
+  rr(x+10,y+12,9,h-34,5,'rgba(255,255,255,.75)');g.restore();
+  g.beginPath();g.roundRect(x,y,w,h,r);g.lineWidth=5;g.strokeStyle='#43173f';g.stroke();
+}
+function tube(t){
+  const x=t.x-TW/2,col=HUES[t.h],sway=calm?0:Math.sin(S.t*2+t.h)*4;
+  glass(x,-40,TW,t.a+40,[0,0,TW/2,TW/2],col,Math.max(t.a-130,20)+sway,t.h);
+  rr(x-9,Math.max(8,t.a-170),TW+18,20,7,'#43173f');
+  glass(x,t.b,TW,FLOOR-t.b,[0,0,8,8],HUES[(t.h+1)%4],Math.min(t.b+34,FLOOR-14)+sway,t.h+2);
+  g.fillStyle='#43173f';for(let y=t.b+44;y<FLOOR-14;y+=20)g.fillRect(x+TW-24,y,20,4);
+  rr(x-8,t.b,TW+16,14,7,'#fff4dc');g.lineWidth=4;g.strokeStyle='#43173f';g.stroke();
+  if(t.drop){
+    const y=t.dy+(calm?0:Math.sin(S.t*4+t.h)*5);
+    g.beginPath();g.moveTo(t.x,y-24);g.bezierCurveTo(t.x+8,y-8,t.x+17,y,t.x+17,y+7);g.arc(t.x,y+7,17,0,Math.PI);g.bezierCurveTo(t.x-17,y,t.x-8,y-8,t.x,y-24);
+    g.fillStyle='#c9f24b';g.fill();g.lineWidth=4;g.strokeStyle='#43173f';g.stroke();disc(t.x-6,y+6,4,'#fff');
+  }
+}
+function flask(){
+  const X=fx(),over=S.mode==='over',y=S.mode==='ready'&&!calm?S.y+Math.sin(S.t*2.5)*10:S.y;
+  if(S.safe>0&&Math.floor(S.t*12)%2)return;
+  g.save();g.translate(X,y);g.rotate(over?.9:Math.max(-.35,Math.min(.6,S.v/900)));
+  if(S.shield){disc(0,2,46,'rgba(201,242,75,.35)');g.lineWidth=4;g.strokeStyle='#fff4dc';g.stroke()}
+  const body=()=>{g.beginPath();g.moveTo(-9,-30);g.lineTo(-9,-12);g.lineTo(-29,18);g.quadraticCurveTo(-34,29,-22,29);g.lineTo(22,29);g.quadraticCurveTo(34,29,29,18);g.lineTo(9,-12);g.lineTo(9,-30);g.closePath()};
+  body();g.fillStyle='#fffaf0';g.fill();g.save();g.clip();
+  const lv=20-(S.shield?5:S.drops)*7;g.fillStyle='#c9f24b';g.beginPath();g.moveTo(-40,lv);
+  for(let i=-40;i<=40;i+=8)g.lineTo(i,lv+(calm?0:Math.sin(i*.12+S.t*9)*2));g.lineTo(40,40);g.lineTo(-40,40);g.fill();
+  g.fillStyle='rgba(67,23,63,.13)';g.fillRect(12,-34,30,70);g.restore();
+  body();g.lineWidth=5;g.lineJoin='round';g.strokeStyle='#43173f';g.stroke();
+  rr(-14,-36,28,10,5,'#ff4f79');g.lineWidth=4;g.stroke();
+  g.fillStyle='#43173f';g.lineWidth=3.5;g.lineCap='round';
+  if(over){for(const e of[-8,10]){g.beginPath();g.moveTo(e-4,4);g.lineTo(e+4,12);g.moveTo(e+4,4);g.lineTo(e-4,12);g.stroke()}g.beginPath();g.arc(1,23,5,Math.PI,TAU);g.stroke()}
+  else{for(const e of[-8,10]){disc(e,8,4.5,'#43173f');disc(e+1.5,6.5,1.6,'#fff')}g.beginPath();g.arc(1,13,6,.2,Math.PI-.2);g.stroke()}
+  g.restore();
+}
+function meter(){ // five drops collected toward a shield
+  if(S.mode==='ready')return;
+  for(let i=0;i<5;i++){disc(34+i*24,98,8,S.shield||i<S.drops?'#c9f24b':'rgba(255,244,220,.45)');g.lineWidth=3;g.strokeStyle='#43173f';g.stroke()}
+}
+function draw(){
+  const k=c.height/H;g.setTransform(k,0,0,k,0,0);
+  if(S.shake&&!calm)g.translate((Math.random()-.5)*14,(Math.random()-.5)*14);
+  lab();S.tubes.forEach(tube);bench();flask();
+  for(const b of bits)disc(b.x,b.y,b.r*Math.min(1,b.l*2),b.col);
+  meter();
+}
+function size(){const r=c.getBoundingClientRect(),q=Math.min(devicePixelRatio||1,2);if(!r.height)return;c.width=r.width*q;c.height=r.height*q;W=c.width/c.height*H;draw()}
+let prev=0,acc=0;
+function loop(n){acc+=Math.min((n-prev)/1000,.1);prev=n;if(S.mode==='pause')acc=0;while(acc>1/120){step(1/120);acc-=1/120}draw();requestAnimationFrame(loop)}
+
+const label=()=>{$('sound').textContent=sound?'Sound on':'Sound off';$('sound').setAttribute('aria-pressed',sound)};
+c.addEventListener('pointerdown',e=>{e.preventDefault();flap()});
+$('go').onclick=()=>S.mode==='pause'?resume():start();
+$('pause').onclick=e=>{pause();e.currentTarget.blur()};
+$('sound').onclick=e=>{sound=!sound;try{localStorage.setItem('flask-sound',sound?'on':'off')}catch{}label();e.currentTarget.blur()};
+addEventListener('keydown',e=>{
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyP'||e.code==='Escape')return pause();
+  if(e.code!=='Space'&&e.code!=='ArrowUp')return;
+  if(e.target.tagName==='BUTTON')return;
+  e.preventDefault();
+  if(S.mode==='play')flap();else if(!$('panel').hidden)$('go').click();
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.mode==='play')pause()});
+const ro=new ResizeObserver(size);ro.observe(c);
+function boot(d){
+  if(d?.S?.mode){S=d.S;$('score').textContent=S.score;if(S.mode==='play'||S.mode==='pause'){S.mode='play';pause()}else if(S.mode==='over')S=fresh(),$('score').textContent=0}
+  label();if(best)$('best').textContent='Best score: '+best;size();requestAnimationFrame(n=>{prev=n;loop(n)});
+}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S}));
+if(hot?.ready)hot.ready(boot);else boot(hot?.data??{});
+window.flaskGame={get state(){return S},step,flap,start,draw}; // handy for testing
+}
+</script></body></html>
